@@ -1,9 +1,8 @@
 name: Release
 
 on:
-  push:
-    tags: ['v*']
-  # Builds and tries the archives without publishing, so a broken release shows up before a tag is pushed.
+  workflow_dispatch:
+  # Builds and tries the archives without publishing, so a broken release shows up before merging.
   pull_request:
     paths:
       - .github/workflows/release.yml
@@ -19,6 +18,8 @@ jobs:
     name: Check the version
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
     steps:
       # Pinned to commits because a tag can be moved to different code.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,12 +28,23 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - name: Compare the tag with Directory.Build.props
-        if: github.ref_type == 'tag'
+      - name: Read the version
+        id: read
         run: |
           version=$(dotnet msbuild src/Csq -getProperty:Version)
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME doesn't match version $version in Directory.Build.props"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Check that it can be released
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ steps.read.outputs.version }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases are made from main, not $GITHUB_REF_NAME"
+            exit 1
+          fi
+          existing=$(git ls-remote origin "refs/tags/v$VERSION")
+          if [ -n "$existing" ]; then
+            echo "::error::v$VERSION already exists; raise Version in Directory.Build.props first"
             exit 1
           fi
 
@@ -97,8 +109,8 @@ jobs:
 
   publish:
     name: Publish the release
-    if: github.ref_type == 'tag'
-    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    needs: [version, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -112,7 +124,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           cd dist
           sha256sum csq-* > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" csq-* SHA256SUMS --verify-tag --title "csq ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release create "v$VERSION" csq-* SHA256SUMS --target "$GITHUB_SHA" --title "csq $VERSION" --generate-notes
