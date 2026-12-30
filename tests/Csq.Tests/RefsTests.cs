@@ -127,6 +127,10 @@ public sealed class RefsTests(TestSolution solution) : IClassFixture<TestSolutio
         """);
 
     [Fact]
+    public async Task SeveralSolutionsInTheRepository_AreNamedInTheAnswer() =>
+        Assert.StartsWith("Order.Submit()  2 uses in Shop.slnx\n", await solution.RefsAsync("Order.Submit", othersInRepository: true));
+
+    [Fact]
     public async Task GeneratedCode_IsCountedAndListedOnRequest()
     {
         var output = await solution.RefsAsync("Receipt.Number");

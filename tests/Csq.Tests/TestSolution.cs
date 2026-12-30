@@ -10,18 +10,19 @@ public sealed class TestSolution : IDisposable
     private readonly RefsQuery refs = new();
 
     public TestSolution()
+        : this(RestoredFixture.CopyTo)
+    {
+    }
+
+    private TestSolution(Action<string> copyFixtureTo)
     {
         Directory = Path.Combine(Path.GetTempPath(), "csq-tests", Guid.NewGuid().ToString("N")[..8]);
-        var source = Path.Combine(AppContext.BaseDirectory, "Fixture");
-        foreach (var file in System.IO.Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
-        {
-            var target = Path.Combine(Directory, Path.GetRelativePath(source, file));
-            System.IO.Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file, target);
-        }
+        copyFixtureTo(Directory);
         System.IO.Directory.CreateDirectory(Path.Combine(Directory, ".git"));
         host = new SolutionHost(SolutionPath);
     }
+
+    public static TestSolution Unrestored() => new(RestoredFixture.CopySourceTo);
 
     public string Directory { get; }
 
@@ -46,9 +47,17 @@ public sealed class TestSolution : IDisposable
         File.WriteAllText(PathOf(relative), text.Replace(old, @new));
     }
 
-    internal async Task<string> RefsAsync(string symbol, RefsOptions? options = null)
+    /// <summary>Makes restore output look current after a project file edit, so that the load is what meets the edit.</summary>
+    public void MarkRestored()
+    {
+        foreach (var assets in System.IO.Directory.EnumerateFiles(Directory, "project.assets.json", SearchOption.AllDirectories))
+            File.SetLastWriteTimeUtc(assets, DateTime.UtcNow.AddMinutes(1));
+    }
+
+    internal async Task<string> RefsAsync(string symbol, RefsOptions? options = null, bool? othersInRepository = null)
     {
         var current = await host.GetCurrentAsync(Progress.Add, TestContext.Current.CancellationToken);
+        current = current with { OthersInRepository = othersInRepository ?? current.OthersInRepository };
         return await refs.RunAsync(current, (options ?? new RefsOptions(symbol)) with { Symbol = symbol }, TestContext.Current.CancellationToken);
     }
 
