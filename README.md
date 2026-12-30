@@ -80,11 +80,11 @@ dotnet test
 
 The tests copy the solution in `tests/Csq.Tests/Fixture` to a temporary folder and query it there.
 
-To release, set `Version` in `Directory.Build.props`, merge it, then tag that commit:
+To release, set `Version` in `Directory.Build.props`, merge it, wait for CI to pass on `main`, then tag that commit:
 
 ```text
 git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The release workflow tests, builds and tries both archives, and publishes them only if both work.
+The release workflow builds both archives, runs a query with each, and publishes them only if both work. It doesn't run the tests, so only tag a commit that passed CI.
