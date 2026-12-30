@@ -75,6 +75,8 @@ public sealed class BackgroundClientTests : BackgroundTestBase
         var first = Assert.Single(await RunningAsync());
 
         Assert.Equal(ExitCodes.SymbolNotResolved, (await RunAsync(solution, ["refs", "Nothing"])).ExitCode);
+        Assert.StartsWith("Order.Submit()  Core/Order.cs:12\n", (await RunAsync(solution, ["show", "Order.Submit"])).Output);
+        Assert.StartsWith("Core/Order.cs\n", (await RunAsync(solution, ["outline", "./Core/Order.cs"])).Output);
         Assert.Equal(ProcessIdIn(first), ProcessIdIn(Assert.Single(await RunningAsync())));
 
         Assert.Equal("stopped 1\n", (await RunAsync(solution, ["stop"])).Output);
@@ -85,6 +87,8 @@ public sealed class BackgroundClientTests : BackgroundTestBase
     public async Task UsageErrors_HaveTheirOwnExitCode()
     {
         Assert.Equal(ExitCodes.Failed, (await RunAsync(solution, ["refs"])).ExitCode);
+        Assert.Equal(ExitCodes.Failed, (await RunAsync(solution, ["show", "--all"])).ExitCode);
+        Assert.Equal(ExitCodes.Failed, (await RunAsync(solution, ["outline", "X", "--all"])).ExitCode);
         Assert.Equal(ExitCodes.Failed, (await RunAsync(solution, ["refs", "X", "--solution", "none.sln"])).ExitCode);
     }
 

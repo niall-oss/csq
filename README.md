@@ -1,15 +1,40 @@
 # csq
 
-`csq` answers "who uses this?" about a C# solution. It asks the compiler (Roslyn) instead of searching text, so it finds calls made through interfaces and tells overloads apart. Its output is kept short because its users are coding agents.
+`csq` finds and reads C# code by symbol. It asks the compiler (Roslyn) instead of searching text, so it finds calls made through interfaces and tells overloads apart. Its output is kept short because its users are coding agents.
+
+| Command | Answers |
+| --- | --- |
+| `csq refs <symbol>` | Who uses this? File, line, enclosing member and source of every use |
+| `csq show <symbol>...` | What does this say? The source of each declaration, without reading the whole file |
+| `csq outline <file.cs\|type>...` | What is in here? Signatures with line numbers, no bodies |
+| `csq status` | Which background processes are running? |
+| `csq stop [--all]` | Stops this solution's background process, or all of them |
 
 ```text
 $ csq refs Square.Describe
 Square.Describe()  2 uses
 App/Checkout.cs
  31 Checkout.Describe: shape.Describe() + circle.Describe() + square.Describe(); [via Shape] [x2]
+
+$ csq show Order.Validate
+Order.Validate()  Core/Order.Validation.cs:5-9
+    private void Validate()
+    {
+        if (Total < 0)
+            Submit();
+    }
+
+$ csq outline Order.Validation.cs
+Core/Order.Validation.cs
+ 1 namespace Shop.Core
+ 3-12 public partial class Order
+  5-9 private void Validate()
+  11 public int this[int line] { get; }
+ 14-17 public record Line(int Quantity)
+  16 public override string ToString()
 ```
 
-Run `csq --help` for the commands, how to name a symbol, and what `csq` can't see.
+Run `csq --help` for the options, how to name a symbol, and what `csq` can't see.
 
 ## Background process
 

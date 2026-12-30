@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Csq.Query;
 
 namespace Csq.Background;
 
@@ -10,10 +9,9 @@ internal static class BackgroundClient
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(60);
 
-    public static async Task<Response> QueryAsync(string solutionPath, RefsOptions options, Action<string> progress)
+    public static async Task<Response> QueryAsync(string solutionPath, Request request, Action<string> progress)
     {
         var pipeName = ProcessRegistry.PipeNameFor(solutionPath);
-        var request = new Request(ProductVersion.Current, Command.Refs, options);
         var waiting = Stopwatch.StartNew();
         Process? started = null;
         var starts = 0;

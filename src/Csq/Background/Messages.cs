@@ -4,6 +4,7 @@ using Csq.Query;
 
 namespace Csq.Background;
 
+// Sent as numbers, and `status` and `stop` also reach processes of other versions: add new commands at the end.
 internal enum Command
 {
     Refs,
@@ -11,6 +12,8 @@ internal enum Command
     Stop,
     /// <summary>Stop unless a query is running, to make room for another solution.</summary>
     Retire,
+    Show,
+    Outline,
 }
 
 internal enum ResponseKind
@@ -22,7 +25,7 @@ internal enum ResponseKind
     Restarting,
 }
 
-internal sealed record Request(string Version, Command Command, RefsOptions? Refs = null);
+internal sealed record Request(string Version, Command Command, RefsOptions? Refs = null, SourceOptions? Source = null);
 
 internal sealed record ProcessStatus(string Solution, int ProcessId, bool IsLoaded, bool IsBusy, long MemoryMegabytes, long IdleSeconds);
 

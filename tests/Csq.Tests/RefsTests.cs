@@ -2,7 +2,8 @@ using Csq.Query;
 
 namespace Csq.Tests;
 
-public sealed class RefsTests(TestSolution solution) : IClassFixture<TestSolution>
+[Collection(SharedSolution.Name)]
+public sealed class RefsTests(TestSolution solution)
 {
     private async Task AssertRefsAsync(string symbol, string expected, RefsOptions? options = null) =>
         Assert.Equal(expected.ReplaceLineEndings("\n") + "\n", await solution.RefsAsync(symbol, options));
