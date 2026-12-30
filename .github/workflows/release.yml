@@ -42,6 +42,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: windows-latest
@@ -69,26 +70,27 @@ jobs:
         run: |
           dotnet publish src/Csq -r "$RID" -p:PublishSingleFile=true -o dist/csq
           cp LICENSE dist/csq/
-      - name: Pack (Windows)
+      - name: Pack and unpack (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive -Path dist/csq -DestinationPath "dist/$env:ARCHIVE"
-      - name: Pack (Linux)
+        run: |
+          Compress-Archive -Path dist/csq -DestinationPath "dist/$env:ARCHIVE"
+          Expand-Archive -Path "dist/$env:ARCHIVE" -DestinationPath "$env:RUNNER_TEMP/unpacked"
+      - name: Pack and unpack (Linux)
         if: runner.os == 'Linux'
-        run: tar -czf "dist/$ARCHIVE" -C dist csq
+        run: |
+          tar -czf "dist/$ARCHIVE" -C dist csq
+          mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf "dist/$ARCHIVE" -C "$RUNNER_TEMP/unpacked"
       - name: Query a solution with the unpacked archive
         run: |
-          try=$(mktemp -d)
-          case "$ARCHIVE" in
-            *.zip) unzip -q "dist/$ARCHIVE" -d "$try" ;;
-            *) tar -xzf "dist/$ARCHIVE" -C "$try" ;;
-          esac
-          cp -r tests/Csq.Tests/Fixture "$try/solution"
-          cd "$try/solution"
+          cp -r tests/Csq.Tests/Fixture "$RUNNER_TEMP/solution"
+          cd "$RUNNER_TEMP/solution"
           git init -q
-          "$try/csq/csq" refs Square.Describe | tee "$try/answer.txt"
-          "$try/csq/csq" stop --all
-          grep -q '^Square.Describe()  2 uses' "$try/answer.txt"
+          csq="$RUNNER_TEMP/unpacked/csq/csq"
+          "$csq" refs Square.Describe | tee "$RUNNER_TEMP/answer.txt"
+          "$csq" stop --all
+          grep -q '^Square.Describe()  2 uses' "$RUNNER_TEMP/answer.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.rid }}
