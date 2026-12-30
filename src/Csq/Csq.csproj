@@ -11,10 +11,22 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <TieredPGO>false</TieredPGO>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
+    <PackAsTool>false</PackAsTool>
+    <SelfContained>true</SelfContained>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Csq.Tests" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.13.0" />
     <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" Version="5.13.0" />
     <PackageReference Include="Microsoft.VisualStudio.SolutionPersistence" Version="1.0.52" />
   </ItemGroup>
+  <!-- Roslyn starts the build host as a separate process, so its files must exist on disk. -->
+  <Target Name="KeepBuildHostOutOfSingleFile" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Condition="$([System.String]::new('%(ResolvedFileToPublish.RelativePath)').StartsWith('BuildHost-'))" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
 </Project>

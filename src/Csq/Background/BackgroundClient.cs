@@ -51,7 +51,7 @@ internal static class BackgroundClient
     {
         var executable = Environment.ProcessPath!;
         string[] arguments = Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
-            ? [typeof(BackgroundClient).Assembly.Location, CommandLine.ServeCommand, solutionPath]
+            ? [Path.Combine(AppContext.BaseDirectory, "csq.dll"), CommandLine.ServeCommand, solutionPath]
             : [CommandLine.ServeCommand, solutionPath];
 
         Directory.CreateDirectory(ProcessRegistry.Home);

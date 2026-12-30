@@ -1,0 +1,131 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  # Builds and tries the archives without publishing, so a broken release shows up before merging.
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - src/Csq/Csq.csproj
+      - Directory.Build.props
+      - global.json
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      # Pinned to commits because a tag can be moved to different code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Read the version
+        id: read
+        run: |
+          version=$(dotnet msbuild src/Csq -getProperty:Version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Check that it can be released
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ steps.read.outputs.version }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases are made from main, not $GITHUB_REF_NAME"
+            exit 1
+          fi
+          existing=$(git ls-remote origin "refs/tags/v$VERSION")
+          if [ -n "$existing" ]; then
+            echo "::error::v$VERSION already exists; raise Version in Directory.Build.props first"
+            exit 1
+          fi
+
+  build:
+    name: Build (${{ matrix.rid }})
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            archive: csq-win-x64.zip
+          - os: ubuntu-latest
+            rid: linux-x64
+            archive: csq-linux-x64.tar.gz
+    defaults:
+      run:
+        shell: bash
+    env:
+      ARCHIVE: ${{ matrix.archive }}
+      RID: ${{ matrix.rid }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Publish
+        run: |
+          dotnet publish src/Csq -r "$RID" -p:PublishSingleFile=true -o dist/csq
+          cp LICENSE dist/csq/
+      - name: Pack and unpack (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/csq -DestinationPath "dist/$env:ARCHIVE"
+          Expand-Archive -Path "dist/$env:ARCHIVE" -DestinationPath "$env:RUNNER_TEMP/unpacked"
+      - name: Pack and unpack (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          tar -czf "dist/$ARCHIVE" -C dist csq
+          mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf "dist/$ARCHIVE" -C "$RUNNER_TEMP/unpacked"
+      - name: Query a solution with the unpacked archive
+        run: |
+          cp -r tests/Csq.Tests/Fixture "$RUNNER_TEMP/solution"
+          cd "$RUNNER_TEMP/solution"
+          git init -q
+          csq="$RUNNER_TEMP/unpacked/csq/csq"
+          "$csq" refs Square.Describe | tee "$RUNNER_TEMP/answer.txt"
+          "$csq" stop --all
+          grep -q '^Square.Describe()  2 uses' "$RUNNER_TEMP/answer.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.rid }}
+          path: dist/${{ matrix.archive }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    if: github.event_name == 'workflow_dispatch'
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cd dist
+          sha256sum csq-* > SHA256SUMS
+          gh release create "v$VERSION" csq-* SHA256SUMS --target "$GITHUB_SHA" --title "csq $VERSION" --generate-notes
