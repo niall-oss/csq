@@ -6,7 +6,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>csq</ToolCommandName>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <Description>Finds the uses of a C# symbol with the compiler's own understanding of the code, sized for coding agents.</Description>
+    <Description>Finds and reads C# code by symbol with the compiler's own understanding of it, sized for coding agents.</Description>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <TieredPGO>false</TieredPGO>

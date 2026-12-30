@@ -7,26 +7,34 @@ internal enum Verb
     Help,
     Version,
     Refs,
+    Show,
+    Outline,
     Status,
     Stop,
     Serve,
 }
 
-internal sealed record CommandLine(Verb Verb, RefsOptions? Refs = null, string? Solution = null, bool All = false)
+internal sealed record CommandLine(Verb Verb, RefsOptions? Refs = null, SourceOptions? Source = null, string? Solution = null, bool All = false)
 {
     public const string ServeCommand = "__serve";
 
     public const string Help = """
-        csq: finds the uses of a C# symbol with the compiler, not text search.
+        csq: finds and reads C# code by symbol, with the compiler instead of text search.
 
         csq refs <symbol>     every use: file, line, enclosing member, source
           --all               no cap (default 20 lines)
           --generated         also list uses in generated code
           --docs              also list uses in doc comments
-          --project <name>    pick the declaration in this project
-          --solution <path>   default: the outermost solution in the git repository
+        csq show <symbol>...  source of each declaration, with file and lines
+          --all               full source of types over 150 lines, not their outline
+        csq outline <file.cs|type>...
+                              signatures with line numbers, no bodies
         csq status            list background processes
         csq stop [--all]      stop this solution's background process, or all of them
+
+        refs, show and outline also take:
+          --project <name>    pick the declaration in this project
+          --solution <path>   default: the outermost solution in the git repository
 
         <symbol> is Method, Type.Method, 'Type.Method(int)', Type.Type (constructor),
         Type.this (indexer), a type, property, field or event, or the fully qualified name.
@@ -51,6 +59,8 @@ internal sealed record CommandLine(Verb Verb, RefsOptions? Refs = null, string? 
         {
             "--version" => new CommandLine(Verb.Version),
             "refs" => ParseRefs(options),
+            "show" => ParseSource(Verb.Show, options),
+            "outline" => ParseSource(Verb.Outline, options),
             "status" when options.Count == 0 => new CommandLine(Verb.Status),
             "stop" => ParseStop(options),
             ServeCommand when options.Count == 1 => new CommandLine(Verb.Serve, Solution: options.Dequeue()),
@@ -75,7 +85,37 @@ internal sealed record CommandLine(Verb Verb, RefsOptions? Refs = null, string? 
                 _ => throw Usage($"unexpected '{option}'"),
             };
         }
-        return refs.Symbol == "" ? throw Usage("refs needs a symbol") : new CommandLine(Verb.Refs, refs, solution);
+        return refs.Symbol == "" ? throw Usage("refs needs a symbol") : new CommandLine(Verb.Refs, refs, Solution: solution);
+    }
+
+    private static CommandLine ParseSource(Verb verb, Queue<string> options)
+    {
+        var targets = new List<string>();
+        var source = new SourceOptions(targets);
+        string? solution = null;
+        while (options.TryDequeue(out var option))
+        {
+            switch (option)
+            {
+                case "--all" when verb == Verb.Show:
+                    source = source with { All = true };
+                    break;
+                case "--project":
+                    source = source with { Project = ValueOf(option, options) };
+                    break;
+                case "--solution":
+                    solution = ValueOf(option, options);
+                    break;
+                case var _ when !option.StartsWith('-'):
+                    targets.Add(option);
+                    break;
+                default:
+                    throw Usage($"unexpected '{option}'");
+            }
+        }
+        return targets.Count > 0
+            ? new CommandLine(verb, Source: source, Solution: solution)
+            : throw Usage(verb == Verb.Show ? "show needs a symbol" : "outline needs a file or type");
     }
 
     private static CommandLine ParseStop(Queue<string> options)

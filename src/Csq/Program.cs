@@ -2,6 +2,7 @@ using System.Text;
 using Csq;
 using Csq.Background;
 using Csq.Loading;
+using Csq.Query;
 
 try
 {
@@ -10,7 +11,9 @@ try
     {
         Verb.Help => Print(CommandLine.Help + "\n"),
         Verb.Version => Print(ProductVersion.Number + "\n"),
-        Verb.Refs => await RefsAsync(command),
+        Verb.Refs => await QueryAsync(command, new Request(ProductVersion.Current, Command.Refs, command.Refs)),
+        Verb.Show => await QueryAsync(command, new Request(ProductVersion.Current, Command.Show, Source: command.Source)),
+        Verb.Outline => await QueryAsync(command, new Request(ProductVersion.Current, Command.Outline, Source: WithFullPaths(command.Source!))),
         Verb.Status => await StatusAsync(),
         Verb.Stop => await StopAsync(command),
         Verb.Serve => await BackgroundServer.RunAsync(command.Solution!),
@@ -21,12 +24,16 @@ catch (CsqException e)
     return Print(e.Message + "\n", e.ExitCode);
 }
 
-static async Task<int> RefsAsync(CommandLine command)
+static async Task<int> QueryAsync(CommandLine command, Request request)
 {
     var solution = SolutionLocator.Locate(Environment.CurrentDirectory, command.Solution);
-    var response = await BackgroundClient.QueryAsync(solution, command.Refs!, Console.Error.WriteLine);
+    var response = await BackgroundClient.QueryAsync(solution, request, Console.Error.WriteLine);
     return Print(response.Text, response.ExitCode);
 }
+
+// The background process has its own working directory, so it can't resolve paths relative to this one.
+static SourceOptions WithFullPaths(SourceOptions options) =>
+    options with { Targets = options.Targets.Select(t => OutlineQuery.IsFile(t) && File.Exists(t) ? Path.GetFullPath(t) : t).ToList() };
 
 static async Task<int> StatusAsync()
 {

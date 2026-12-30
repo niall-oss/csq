@@ -112,7 +112,7 @@ internal sealed class BackgroundServer(string solutionPath, BackgroundSettings s
                 return;
             var response = request.Command switch
             {
-                Command.Refs => await QueryAsync(pipe, request),
+                Command.Refs or Command.Show or Command.Outline => await QueryAsync(pipe, request),
                 Command.Status => new Response(ResponseKind.Status, Status: DescribeStatus()),
                 Command.Stop => new Response(ResponseKind.Result),
                 Command.Retire => new Response(TryBeginStopping(onlyIfUnused: true) ? ResponseKind.Result : ResponseKind.Status),
@@ -146,8 +146,13 @@ internal sealed class BackgroundServer(string solutionPath, BackgroundSettings s
         try
         {
             var current = await host.GetCurrentAsync(ReportProgress, stopping.Token);
-            var output = await refs.RunAsync(current, request.Refs!, stopping.Token);
-            return new Response(ResponseKind.Result, output);
+            var answer = request switch
+            {
+                { Command: Command.Show, Source: { } show } => await ShowQuery.RunAsync(current, show, stopping.Token),
+                { Command: Command.Outline, Source: { } outline } => await OutlineQuery.RunAsync(current, outline, stopping.Token),
+                _ => new Answer(await refs.RunAsync(current, request.Refs!, stopping.Token)),
+            };
+            return new Response(ResponseKind.Result, answer.Text, answer.ExitCode);
         }
         catch (CsqException e)
         {

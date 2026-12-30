@@ -61,6 +61,14 @@ public sealed class TestSolution : IDisposable
         return await refs.RunAsync(current, (options ?? new RefsOptions(symbol)) with { Symbol = symbol }, TestContext.Current.CancellationToken);
     }
 
+    internal Task<Answer> ShowAsync(params string[] symbols) => ShowAsync(new SourceOptions(symbols));
+
+    internal async Task<Answer> ShowAsync(SourceOptions options) =>
+        await ShowQuery.RunAsync(await host.GetCurrentAsync(Progress.Add, TestContext.Current.CancellationToken), options, TestContext.Current.CancellationToken);
+
+    internal async Task<Answer> OutlineAsync(params string[] targets) =>
+        await OutlineQuery.RunAsync(await host.GetCurrentAsync(Progress.Add, TestContext.Current.CancellationToken), new SourceOptions(targets), TestContext.Current.CancellationToken);
+
     internal async Task<string> RefsErrorAsync(string symbol) =>
         (await Assert.ThrowsAsync<CsqException>(() => RefsAsync(symbol))).Message;
 
