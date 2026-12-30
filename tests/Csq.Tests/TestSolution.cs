@@ -55,6 +55,8 @@ public sealed class TestSolution : IDisposable
             File.SetLastWriteTimeUtc(assets, DateTime.UtcNow.AddMinutes(1));
     }
 
+    internal Task<CurrentSolution> CurrentAsync() => host.GetCurrentAsync(Progress.Add, TestContext.Current.CancellationToken);
+
     internal async Task<string> RefsAsync(string symbol, RefsOptions? options = null, bool? othersInRepository = null)
     {
         var current = await host.GetCurrentAsync(Progress.Add, TestContext.Current.CancellationToken);
