@@ -36,6 +36,25 @@ Core/Order.Validation.cs
 
 Run `csq --help` for the options, how to name a symbol, and what `csq` can't see.
 
+## Install
+
+Needs the [.NET SDK](https://dotnet.microsoft.com/download) that your solution builds with, because `csq` uses it to load the solution.
+
+1. Download the archive for your system from the [latest release](https://github.com/niall-oss/csq/releases/latest): `csq-win-x64.zip` or `csq-linux-x64.tar.gz`.
+2. Unpack it and add the `csq` folder to your `PATH`. Keep the `BuildHost` folders next to the executable: it can't load a solution without them.
+3. Tell your agent about it, for example in `CLAUDE.md` or `AGENTS.md`:
+
+```markdown
+For C# code, use `csq` instead of grep to find and read symbols:
+- `csq refs <symbol>`: who uses it
+- `csq show <symbol>`: its source
+- `csq outline <file.cs|type>`: what is in it
+
+Run `csq --help` for the options and what it can't see.
+```
+
+The executables aren't signed, so Windows may warn the first time you run `csq.exe`.
+
 ## Background process
 
 Loading a solution is slow, so the first query starts a process that keeps it loaded. Each later query first checks the files on disk and applies what changed. There is one process per solution path, so each git worktree has its own.
@@ -60,3 +79,12 @@ dotnet test
 ```
 
 The tests copy the solution in `tests/Csq.Tests/Fixture` to a temporary folder and query it there.
+
+To release, set `Version` in `Directory.Build.props`, merge it, then tag that commit:
+
+```text
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The release workflow tests, builds and tries both archives, and publishes them only if both work.

@@ -1,0 +1,118 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  # Builds and tries the archives without publishing, so a broken release shows up before a tag is pushed.
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - src/Csq/Csq.csproj
+      - Directory.Build.props
+      - global.json
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Pinned to commits because a tag can be moved to different code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Compare the tag with Directory.Build.props
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(dotnet msbuild src/Csq -getProperty:Version)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match version $version in Directory.Build.props"
+            exit 1
+          fi
+
+  build:
+    name: Build (${{ matrix.rid }})
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            archive: csq-win-x64.zip
+          - os: ubuntu-latest
+            rid: linux-x64
+            archive: csq-linux-x64.tar.gz
+    defaults:
+      run:
+        shell: bash
+    env:
+      ARCHIVE: ${{ matrix.archive }}
+      RID: ${{ matrix.rid }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dotnet build
+      - run: dotnet test --no-build
+      - name: Publish
+        run: |
+          dotnet publish src/Csq -r "$RID" -p:PublishSingleFile=true -o dist/csq
+          cp LICENSE dist/csq/
+      - name: Pack (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path dist/csq -DestinationPath "dist/$env:ARCHIVE"
+      - name: Pack (Linux)
+        if: runner.os == 'Linux'
+        run: tar -czf "dist/$ARCHIVE" -C dist csq
+      - name: Query a solution with the unpacked archive
+        run: |
+          try=$(mktemp -d)
+          case "$ARCHIVE" in
+            *.zip) unzip -q "dist/$ARCHIVE" -d "$try" ;;
+            *) tar -xzf "dist/$ARCHIVE" -C "$try" ;;
+          esac
+          cp -r tests/Csq.Tests/Fixture "$try/solution"
+          cd "$try/solution"
+          git init -q
+          "$try/csq/csq" refs Square.Describe | tee "$try/answer.txt"
+          "$try/csq/csq" stop --all
+          grep -q '^Square.Describe()  2 uses' "$try/answer.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.rid }}
+          path: dist/${{ matrix.archive }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          sha256sum csq-* > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" csq-* SHA256SUMS --verify-tag --title "csq ${GITHUB_REF_NAME#v}" --generate-notes
