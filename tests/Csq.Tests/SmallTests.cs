@@ -32,9 +32,11 @@ public sealed class SmallTests
             Directory.CreateDirectory(Path.Combine(root, ".git"));
             File.WriteAllText(Path.Combine(root, "game", "Game.sln"), "");
             Assert.EndsWith("Game.sln", SolutionLocator.Locate(inner, null));
+            Assert.False(SolutionLocator.HasSeveral(root));
 
             File.WriteAllText(Path.Combine(root, "All.sln"), "");
             Assert.EndsWith("All.sln", SolutionLocator.Locate(inner, null));
+            Assert.True(SolutionLocator.HasSeveral(root));
 
             File.WriteAllText(Path.Combine(root, "Other.slnx"), "");
             var error = Assert.Throws<CsqException>(() => SolutionLocator.Locate(root, null)).Message;

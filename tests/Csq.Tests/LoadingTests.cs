@@ -1,14 +1,11 @@
 namespace Csq.Tests;
 
-public sealed class LoadingTests : IDisposable
+public sealed class LoadingTests
 {
-    private readonly TestSolution solution = new();
-
-    public void Dispose() => solution.Dispose();
-
     [Fact]
     public async Task UnrestoredSolution_IsRestoredOnceAndSaysSo()
     {
+        using var solution = TestSolution.Unrestored();
         Assert.StartsWith("Order.Submit()  2 uses\n", await solution.RefsAsync("Order.Submit"));
         Assert.Equal(["csq: restoring packages first, so this query is slower"], solution.Progress);
 
@@ -19,6 +16,7 @@ public sealed class LoadingTests : IDisposable
     [Fact]
     public async Task FailingRestore_StopsWithItsError_AndRecovers()
     {
+        using var solution = TestSolution.Unrestored();
         solution.Write("nuget.config", """<configuration><packageSources><clear /><add key="empty" value="./empty" /></packageSources></configuration>""");
         Directory.CreateDirectory(solution.PathOf("empty"));
         var original = File.ReadAllText(solution.PathOf("App/App.csproj"));
@@ -36,11 +34,9 @@ public sealed class LoadingTests : IDisposable
     [Fact]
     public async Task BrokenProject_IsNamedInTheAnswer()
     {
-        await solution.RefsAsync("Order.Submit");
+        using var solution = new TestSolution();
         solution.Replace("App/App.csproj", "</Project>", "<Broken>");
-        // Restored output that looks current, so the load itself has to report the project.
-        foreach (var assets in Directory.EnumerateFiles(solution.Directory, "project.assets.json", SearchOption.AllDirectories))
-            File.SetLastWriteTimeUtc(assets, DateTime.UtcNow.AddMinutes(1));
+        solution.MarkRestored();
 
         var output = await solution.RefsAsync("Order.Submit");
         Assert.StartsWith("warning: App/App.csproj failed to load, so its uses may be missing: ", output);
@@ -51,16 +47,11 @@ public sealed class LoadingTests : IDisposable
     [Fact]
     public async Task UnbuiltGenerator_WarnsInsteadOfFailing()
     {
+        using var solution = new TestSolution();
         solution.Replace("App/App.csproj", "</Project>", """<ItemGroup><Analyzer Include="../Gen/bin/Gen.dll" /></ItemGroup></Project>""");
+        solution.MarkRestored();
         var output = await solution.RefsAsync("Order.Submit");
         Assert.StartsWith("warning: source generator Gen.dll isn't built, so uses may be missing.", output);
         Assert.Contains("\nOrder.Submit()  2 uses\n", output);
-    }
-
-    [Fact]
-    public async Task SeveralSolutions_AreNamedInTheAnswer()
-    {
-        solution.Write("App/Small.slnx", "<Solution />");
-        Assert.StartsWith("Order.Submit()  2 uses in Shop.slnx\n", await solution.RefsAsync("Order.Submit"));
     }
 }

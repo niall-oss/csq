@@ -20,7 +20,7 @@ public abstract class BackgroundTestBase : IAsyncDisposable
         GC.SuppressFinalize(this);
         await RunAsync(solution, ["stop", "--all"]);
         await WaitUntilNoneRunAsync();
-        if (home != TestHome)
+        if (home != TestHome && Directory.Exists(home))
             Directory.Delete(home, recursive: true);
         solution.Dispose();
     }
@@ -74,7 +74,7 @@ public sealed class BackgroundClientTests : BackgroundTestBase
         });
         var first = Assert.Single(await RunningAsync());
 
-        await RunAsync(solution, ["refs", "Order.Submit"]);
+        Assert.Equal(ExitCodes.SymbolNotResolved, (await RunAsync(solution, ["refs", "Nothing"])).ExitCode);
         Assert.Equal(ProcessIdIn(first), ProcessIdIn(Assert.Single(await RunningAsync())));
 
         Assert.Equal("stopped 1\n", (await RunAsync(solution, ["stop"])).Output);
@@ -82,11 +82,10 @@ public sealed class BackgroundClientTests : BackgroundTestBase
     }
 
     [Fact]
-    public async Task ExitCodes_TellUnresolvedSymbolsFromOtherFailures()
+    public async Task UsageErrors_HaveTheirOwnExitCode()
     {
-        Assert.Equal(1, (await RunAsync(solution, ["refs", "Nothing"])).ExitCode);
-        Assert.Equal(2, (await RunAsync(solution, ["refs"])).ExitCode);
-        Assert.Equal(2, (await RunAsync(solution, ["refs", "X", "--solution", "none.sln"])).ExitCode);
+        Assert.Equal(ExitCodes.Failed, (await RunAsync(solution, ["refs"])).ExitCode);
+        Assert.Equal(ExitCodes.Failed, (await RunAsync(solution, ["refs", "X", "--solution", "none.sln"])).ExitCode);
     }
 
     [Fact]
