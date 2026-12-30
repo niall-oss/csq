@@ -5,16 +5,23 @@
 | Command | Answers |
 | --- | --- |
 | `csq refs <symbol>` | Who uses this? File, line, enclosing member and source of every use |
+| `csq impls <symbol>` | What implements, overrides or derives from this? Signatures, at any depth |
 | `csq show <symbol>...` | What does this say? The source of each declaration, without reading the whole file |
 | `csq outline <file.cs\|type>...` | What is in here? Signatures with line numbers, no bodies |
 | `csq status` | Which background processes are running? |
-| `csq stop [--all]` | Stops this solution's background process, or all of them |
+| `csq stop [--all]` | Stops this solution's background process, or all of them. `--solution` takes another solution or a folder, even a deleted one |
 
 ```text
 $ csq refs Square.Describe
 Square.Describe()  2 uses
 App/Checkout.cs
  31 Checkout.Describe: shape.Describe() + circle.Describe() + square.Describe(); [via Shape] [x2]
+
+$ csq impls IDiscount.Apply
+IDiscount.Apply(int)  2 implementations
+Core/Pricing.cs
+ 10 HalfOff: public int Apply(int price)
+ 17 TenOff: public int Apply(int price)
 
 $ csq show Order.Validate
 Order.Validate()  Core/Order.Validation.cs:5-9
@@ -47,6 +54,7 @@ Needs the [.NET SDK](https://dotnet.microsoft.com/download) that your solution b
 ```markdown
 For C# code, use `csq` instead of grep to find and read symbols:
 - `csq refs <symbol>`: who uses it
+- `csq impls <symbol>`: what implements, overrides or derives from it
 - `csq show <symbol>`: its source
 - `csq outline <file.cs|type>`: what is in it
 

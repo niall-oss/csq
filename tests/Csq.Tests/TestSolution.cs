@@ -7,7 +7,8 @@ namespace Csq.Tests;
 public sealed class TestSolution : IDisposable
 {
     private readonly SolutionHost host;
-    private readonly RefsQuery refs = new();
+    private readonly RefsQuery refs = new(new IncompleteAnswerWarnings());
+    private readonly ImplsQuery impls = new(new IncompleteAnswerWarnings());
 
     public TestSolution()
         : this(RestoredFixture.CopyTo)
@@ -60,6 +61,9 @@ public sealed class TestSolution : IDisposable
         current = current with { OthersInRepository = othersInRepository ?? current.OthersInRepository };
         return await refs.RunAsync(current, (options ?? new RefsOptions(symbol)) with { Symbol = symbol }, TestContext.Current.CancellationToken);
     }
+
+    internal async Task<string> ImplsAsync(string symbol, bool all = false) =>
+        await impls.RunAsync(await host.GetCurrentAsync(Progress.Add, TestContext.Current.CancellationToken), new ImplsOptions(symbol, All: all), TestContext.Current.CancellationToken);
 
     internal Task<Answer> ShowAsync(params string[] symbols) => ShowAsync(new SourceOptions(symbols));
 

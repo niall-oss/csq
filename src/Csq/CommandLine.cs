@@ -9,12 +9,13 @@ internal enum Verb
     Refs,
     Show,
     Outline,
+    Impls,
     Status,
     Stop,
     Serve,
 }
 
-internal sealed record CommandLine(Verb Verb, RefsOptions? Refs = null, SourceOptions? Source = null, string? Solution = null, bool All = false)
+internal sealed record CommandLine(Verb Verb, RefsOptions? Refs = null, SourceOptions? Source = null, ImplsOptions? Impls = null, string? Solution = null, bool All = false)
 {
     public const string ServeCommand = "__serve";
 
@@ -25,14 +26,18 @@ internal sealed record CommandLine(Verb Verb, RefsOptions? Refs = null, SourceOp
           --all               no cap (default 20 lines)
           --generated         also list uses in generated code
           --docs              also list uses in doc comments
+        csq impls <symbol>    what implements, overrides or derives from it, at any depth
+          --all               no cap (default 20)
         csq show <symbol>...  source of each declaration, with file and lines
           --all               full source of types over 150 lines, not their outline
         csq outline <file.cs|type>...
                               signatures with line numbers, no bodies
         csq status            list background processes
         csq stop [--all]      stop this solution's background process, or all of them
+          --solution <path>   stop the one for this solution, or all in this folder; either
+                              may be deleted already
 
-        refs, show and outline also take:
+        refs, impls, show and outline also take:
           --project <name>    pick the declaration in this project
           --solution <path>   default: the outermost solution in the git repository
 
@@ -45,7 +50,7 @@ internal sealed record CommandLine(Verb Verb, RefsOptions? Refs = null, SourceOp
         [unresolved]  code doesn't compile here; this is one of several possible meanings
 
         Not found by csq, so use grep: names in strings, reflection, docs, Godot .tscn scenes and
-        signals, and members the runtime calls by itself. Calls made directly on an override or
+        signals, members the runtime calls by itself, and what implements a library type. Calls made directly on an override or
         implementation aren't uses of the base or interface member.
         """;
 
@@ -59,6 +64,7 @@ internal sealed record CommandLine(Verb Verb, RefsOptions? Refs = null, SourceOp
         {
             "--version" => new CommandLine(Verb.Version),
             "refs" => ParseRefs(options),
+            "impls" => ParseImpls(options),
             "show" => ParseSource(Verb.Show, options),
             "outline" => ParseSource(Verb.Outline, options),
             "status" when options.Count == 0 => new CommandLine(Verb.Status),
@@ -86,6 +92,24 @@ internal sealed record CommandLine(Verb Verb, RefsOptions? Refs = null, SourceOp
             };
         }
         return refs.Symbol == "" ? throw Usage("refs needs a symbol") : new CommandLine(Verb.Refs, refs, Solution: solution);
+    }
+
+    private static CommandLine ParseImpls(Queue<string> options)
+    {
+        var impls = new ImplsOptions("");
+        string? solution = null;
+        while (options.TryDequeue(out var option))
+        {
+            (impls, solution) = option switch
+            {
+                "--all" => (impls with { All = true }, solution),
+                "--project" => (impls with { Project = ValueOf(option, options) }, solution),
+                "--solution" => (impls, ValueOf(option, options)),
+                _ when !option.StartsWith('-') && impls.Symbol == "" => (impls with { Symbol = option }, solution),
+                _ => throw Usage($"unexpected '{option}'"),
+            };
+        }
+        return impls.Symbol == "" ? throw Usage("impls needs a symbol") : new CommandLine(Verb.Impls, Impls: impls, Solution: solution);
     }
 
     private static CommandLine ParseSource(Verb verb, Queue<string> options)

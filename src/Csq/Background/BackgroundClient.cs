@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Csq.Loading;
 
 namespace Csq.Background;
 
@@ -43,6 +44,14 @@ internal static class BackgroundClient
             PipeClient.SendAsync(pipe, new Request(ProductVersion.Current, Command.Status), ConnectTimeout)));
         return responses.Select(r => r?.Status).OfType<ProcessStatus>().OrderBy(s => s.Solution, StringComparer.Ordinal).ToList();
     }
+
+    /// <param name="path">A solution, or a folder that holds some. It may have been deleted since.</param>
+    public static async Task<IReadOnlyList<string>> PipesAtAsync(string path) =>
+        (await StatusesAsync())
+            .Select(s => s.Solution)
+            .Where(solution => Paths.Comparer.Equals(solution, path) || Paths.IsUnder(solution, path))
+            .Select(ProcessRegistry.PipeNameFor)
+            .ToList();
 
     public static async Task<bool> StopAsync(string pipeName) =>
         await PipeClient.SendAsync(pipeName, new Request(ProductVersion.Current, Command.Stop), ConnectTimeout) is not null;

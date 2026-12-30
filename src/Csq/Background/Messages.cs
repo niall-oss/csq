@@ -14,6 +14,7 @@ internal enum Command
     Retire,
     Show,
     Outline,
+    Impls,
 }
 
 internal enum ResponseKind
@@ -25,7 +26,7 @@ internal enum ResponseKind
     Restarting,
 }
 
-internal sealed record Request(string Version, Command Command, RefsOptions? Refs = null, SourceOptions? Source = null);
+internal sealed record Request(string Version, Command Command, RefsOptions? Refs = null, SourceOptions? Source = null, ImplsOptions? Impls = null);
 
 internal sealed record ProcessStatus(string Solution, int ProcessId, bool IsLoaded, bool IsBusy, long MemoryMegabytes, long IdleSeconds);
 

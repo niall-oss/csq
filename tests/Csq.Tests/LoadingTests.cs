@@ -39,7 +39,7 @@ public sealed class LoadingTests
         solution.MarkRestored();
 
         var output = await solution.RefsAsync("Order.Submit");
-        Assert.StartsWith("warning: App/App.csproj failed to load, so its uses may be missing: ", output);
+        Assert.StartsWith("warning: App/App.csproj failed to load, so its results may be missing: ", output);
         Assert.Contains("To fix, run: dotnet build App/App.csproj\n", output);
         Assert.Contains("\nOrder.Submit()  1 use\n", output);
     }
@@ -51,7 +51,7 @@ public sealed class LoadingTests
         solution.Replace("App/App.csproj", "</Project>", """<ItemGroup><Analyzer Include="../Gen/bin/Gen.dll" /></ItemGroup></Project>""");
         solution.MarkRestored();
         var output = await solution.RefsAsync("Order.Submit");
-        Assert.StartsWith("warning: source generator Gen.dll isn't built, so uses may be missing.", output);
+        Assert.StartsWith("warning: source generator Gen.dll isn't built, so results may be missing.", output);
         Assert.Contains("\nOrder.Submit()  2 uses\n", output);
     }
 }

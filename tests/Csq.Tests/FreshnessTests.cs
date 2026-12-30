@@ -51,7 +51,7 @@ public sealed class FreshnessTests : IDisposable
     {
         solution.Replace("App/Checkout.cs", "order.Submit();", "order.Submit(); missing.Call();");
         var broken = await solution.RefsAsync("Order.Submit");
-        Assert.StartsWith("warning: compile errors, so uses may be missing: App (1); first: App/Checkout.cs:23 CS0103 ", broken);
+        Assert.StartsWith("warning: compile errors, so results may be missing: App (1); first: App/Checkout.cs:23 CS0103 ", broken);
         Assert.Contains("\nOrder.Submit()  2 uses\n", broken);
 
         solution.Replace("App/Checkout.cs", " missing.Call();", "");
@@ -63,6 +63,6 @@ public sealed class FreshnessTests : IDisposable
     {
         await solution.RefsAsync("Order.Submit");
         solution.Replace("Core/Pricing.cs", "class TenOff", "class ElevenOff");
-        Assert.StartsWith("warning: compile errors, so uses may be missing: App (1); ", await solution.RefsAsync("Order.Submit"));
+        Assert.StartsWith("warning: compile errors, so results may be missing: App (1); ", await solution.RefsAsync("Order.Submit"));
     }
 }

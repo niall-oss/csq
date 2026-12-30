@@ -5,11 +5,14 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Csq.Query;
 
-internal sealed record Declaration(string Path, SyntaxNode Node, SourceText Text)
+internal sealed record Declaration(string Path, SyntaxNode Node, SourceText Text, bool IsGenerated)
 {
     public int FirstLine { get; } = FirstLineOf(Node, Text);
 
     public int LastLine { get; } = Text.Lines.IndexOf(Node.Span.End);
+
+    /// <summary>Whether this part of a type is one that says what the type derives from.</summary>
+    public bool NamesBases => Node is BaseTypeDeclarationSyntax { BaseList: not null };
 
     public int LineCount => LastLine - FirstLine + 1;
 
@@ -37,7 +40,7 @@ internal static class Declarations
             var document = solution.GetDocument(reference.SyntaxTree);
             var isGenerated = document is null or SourceGeneratedDocument || BuildOutput.Holds(document);
             (isGenerated ? generated : written).Add(new Declaration(
-                reference.SyntaxTree.FilePath, node, await reference.SyntaxTree.GetTextAsync(cancellation)));
+                reference.SyntaxTree.FilePath, node, await reference.SyntaxTree.GetTextAsync(cancellation), isGenerated));
         }
 
         var parts = Distinct(written);

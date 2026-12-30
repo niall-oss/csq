@@ -14,6 +14,7 @@ try
         Verb.Refs => await QueryAsync(command, new Request(ProductVersion.Current, Command.Refs, command.Refs)),
         Verb.Show => await QueryAsync(command, new Request(ProductVersion.Current, Command.Show, Source: command.Source)),
         Verb.Outline => await QueryAsync(command, new Request(ProductVersion.Current, Command.Outline, Source: WithFullPaths(command.Source!))),
+        Verb.Impls => await QueryAsync(command, new Request(ProductVersion.Current, Command.Impls, Impls: command.Impls)),
         Verb.Status => await StatusAsync(),
         Verb.Stop => await StopAsync(command),
         Verb.Serve => await BackgroundServer.RunAsync(command.Solution!),
@@ -49,9 +50,12 @@ static async Task<int> StatusAsync()
 
 static async Task<int> StopAsync(CommandLine command)
 {
-    var pipes = command.All
-        ? ProcessRegistry.RegisteredPipes()
-        : [ProcessRegistry.PipeNameFor(SolutionLocator.Locate(Environment.CurrentDirectory, command.Solution))];
+    var pipes = command switch
+    {
+        { All: true } => ProcessRegistry.RegisteredPipes(),
+        { Solution: { } path } => await BackgroundClient.PipesAtAsync(Path.GetFullPath(path)),
+        _ => [ProcessRegistry.PipeNameFor(SolutionLocator.Locate(Environment.CurrentDirectory, null))],
+    };
     var stopped = await Task.WhenAll(pipes.Select(BackgroundClient.StopAsync));
     return Print($"stopped {stopped.Count(s => s)}\n");
 }
