@@ -1,0 +1,16 @@
+root = true
+
+[*]
+charset = utf-8
+insert_final_newline = true
+indent_style = space
+indent_size = 4
+
+[*.{csproj,props,slnx,json,yml}]
+indent_size = 2
+
+[*.cs]
+# A switch expression over an enum must name every value. Don't give one a `_` arm: it turns this check off.
+dotnet_diagnostic.CS8509.severity = error
+# Asks for a `_` arm to cover numbers cast to the enum.
+dotnet_diagnostic.CS8524.severity = none

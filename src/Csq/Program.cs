@@ -1,0 +1,63 @@
+using System.Text;
+using Csq;
+using Csq.Background;
+using Csq.Loading;
+
+try
+{
+    var command = CommandLine.Parse(args);
+    return command.Verb switch
+    {
+        Verb.Help => Print(CommandLine.Help + "\n"),
+        Verb.Version => Print(ProductVersion.Number + "\n"),
+        Verb.Refs => await RefsAsync(command),
+        Verb.Status => await StatusAsync(),
+        Verb.Stop => await StopAsync(command),
+        Verb.Serve => await BackgroundServer.RunAsync(command.Solution!),
+    };
+}
+catch (CsqException e)
+{
+    return Print(e.Message + "\n", e.ExitCode);
+}
+
+static async Task<int> RefsAsync(CommandLine command)
+{
+    var solution = SolutionLocator.Locate(Environment.CurrentDirectory, command.Solution);
+    var response = await BackgroundClient.QueryAsync(solution, command.Refs!, Console.Error.WriteLine);
+    return Print(response.Text, response.ExitCode);
+}
+
+static async Task<int> StatusAsync()
+{
+    var statuses = await BackgroundClient.StatusesAsync();
+    return Print(statuses.Count == 0 ? "no background processes\n" : string.Concat(statuses.Select(Describe)));
+
+    static string Describe(ProcessStatus status)
+    {
+        var state = !status.IsLoaded ? "loading" : status.IsBusy ? "busy" : $"idle {TimeSpan.FromSeconds(status.IdleSeconds):h\\:mm\\:ss}";
+        return $"{status.Solution}  {state}, {status.MemoryMegabytes} MB, pid {status.ProcessId}\n";
+    }
+}
+
+static async Task<int> StopAsync(CommandLine command)
+{
+    var pipes = command.All
+        ? ProcessRegistry.RegisteredPipes()
+        : [ProcessRegistry.PipeNameFor(SolutionLocator.Locate(Environment.CurrentDirectory, command.Solution))];
+    var stopped = await Task.WhenAll(pipes.Select(BackgroundClient.StopAsync));
+    return Print($"stopped {stopped.Count(s => s)}\n");
+}
+
+// Written as bytes because the Windows console encoding would garble non-ASCII source text in a pipe.
+static int Print(string text, int exitCode = ExitCodes.Ok)
+{
+    if (!Console.IsOutputRedirected)
+    {
+        Console.Write(text);
+        return exitCode;
+    }
+    using var output = Console.OpenStandardOutput();
+    output.Write(Encoding.UTF8.GetBytes(text));
+    return exitCode;
+}
