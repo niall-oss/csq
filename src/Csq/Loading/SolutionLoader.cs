@@ -50,7 +50,19 @@ internal static partial class SolutionLoader
 
         solution = await ReplaceAnalyzersAsync(solution, repositoryRoot, externalInputs, warnings, cancellation);
         solution = ReadRepositoryLibrariesIntoMemory(solution, repositoryRoot, externalInputs);
+        solution = SkipNullableAnalysis(solution);
         return new LoadResult(solution, warnings, [.. externalInputs]);
+    }
+
+    /// <summary>Nullable analysis only yields warnings, which csq ignores, and takes about a third of the time to check for errors.</summary>
+    private static Solution SkipNullableAnalysis(Solution solution)
+    {
+        foreach (var projectId in solution.ProjectIds)
+        {
+            if (solution.GetProject(projectId)!.ParseOptions is { } options)
+                solution = solution.WithProjectParseOptions(projectId, options.WithFeatures(options.Features.Append(new("run-nullable-analysis", "never"))));
+        }
+        return solution;
     }
 
     private static List<string> DescribeLoadFailures(

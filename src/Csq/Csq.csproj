@@ -14,7 +14,6 @@
   <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
     <PackAsTool>false</PackAsTool>
     <SelfContained>true</SelfContained>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>embedded</DebugType>
   </PropertyGroup>
   <ItemGroup>

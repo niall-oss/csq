@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis;
 namespace Csq.Tests;
 
 public sealed class FreshnessTests : IDisposable
@@ -64,5 +65,25 @@ public sealed class FreshnessTests : IDisposable
         await solution.RefsAsync("Order.Submit");
         solution.Replace("Core/Pricing.cs", "class TenOff", "class ElevenOff");
         Assert.StartsWith("warning: compile errors, so results may be missing: App (1); ", await solution.RefsAsync("Order.Submit"));
+    }
+
+    [Theory]
+    [InlineData("=> Validate();", "=> Validate( );", true)]
+    [InlineData("=> Validate();", "=> Validate()  ;", true)]
+    [InlineData("public void Submit()", "public void Submit(int times = 1)", false)]
+    public async Task OnlyAnEditToADeclaration_ChangesWhatDependentProjectsSee(string old, string @new, bool isUnchanged)
+    {
+        using var solution = new TestSolution();
+        await solution.RefsAsync("Order.Submit");
+        var before = await VersionSeenByAppAsync();
+
+        solution.Replace("Core/Order.cs", old, @new);
+        Assert.Equal(isUnchanged, before == await VersionSeenByAppAsync());
+
+        var edited = (await solution.CurrentAsync()).Solution.Projects.SelectMany(p => p.Documents).Single(d => d.Name == "Order.cs");
+        Assert.Equal(File.ReadAllText(edited.FilePath!), (await edited.GetTextAsync(TestContext.Current.CancellationToken)).ToString());
+
+        async Task<VersionStamp> VersionSeenByAppAsync() =>
+            await (await solution.CurrentAsync()).Solution.Projects.Single(p => p.Name == "App").GetDependentSemanticVersionAsync(TestContext.Current.CancellationToken);
     }
 }

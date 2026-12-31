@@ -137,8 +137,8 @@ internal sealed class SolutionHost(string solutionPath)
 
             foreach (var id in documents)
             {
-                solution = solution.ContainsDocument(id)
-                    ? solution.WithDocumentText(id, text)
+                solution = solution.GetDocument(id) is { } document
+                    ? solution.WithDocumentText(id, document.TryGetText(out var known) ? AsEditOf(known, text) : text)
                     : solution.WithAdditionalDocumentText(id, text);
             }
             stamps[path] = stamp;
@@ -198,6 +198,24 @@ internal sealed class SolutionHost(string solutionPath)
                 await Task.Delay(50 * attempt, cancellation);
             }
         }
+    }
+
+    /// <summary>
+    /// The current text as a change to the known one. Given an unrelated text, Roslyn assumes that every declaration
+    /// in the file changed, and then all dependent projects are checked for errors again.
+    /// </summary>
+    private static SourceText AsEditOf(SourceText known, SourceText current)
+    {
+        var shorter = Math.Min(known.Length, current.Length);
+        var before = 0;
+        while (before < shorter && known[before] == current[before])
+            before++;
+        var after = 0;
+        while (after < shorter - before && known[known.Length - 1 - after] == current[current.Length - 1 - after])
+            after++;
+
+        var replacement = current.ToString(TextSpan.FromBounds(before, current.Length - after));
+        return known.WithChanges(new TextChange(TextSpan.FromBounds(before, known.Length - after), replacement));
     }
 
     private sealed class LoadedState
