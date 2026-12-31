@@ -2,6 +2,12 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      bump:
+        description: Which part of the latest released version to raise
+        type: choice
+        options: [patch, minor, major]
+        required: true
   # Builds and tries the archives without publishing, so a broken release shows up before merging.
   pull_request:
     paths:
@@ -15,38 +21,45 @@ permissions:
 
 jobs:
   version:
-    name: Check the version
+    name: Work out the version
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      version: ${{ steps.read.outputs.version }}
+      version: ${{ steps.next.outputs.version }}
     steps:
       # Pinned to commits because a tag can be moved to different code.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-      - name: Read the version
-        id: read
-        run: |
-          version=$(dotnet msbuild src/Csq -getProperty:Version)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Check that it can be released
         if: github.event_name == 'workflow_dispatch'
-        env:
-          VERSION: ${{ steps.read.outputs.version }}
         run: |
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then
             echo "::error::Releases are made from main, not $GITHUB_REF_NAME"
             exit 1
           fi
-          existing=$(git ls-remote origin "refs/tags/v$VERSION")
-          if [ -n "$existing" ]; then
-            echo "::error::v$VERSION already exists; raise Version in Directory.Build.props first"
+          released=$(git ls-remote --tags origin 'v*' | grep "^$GITHUB_SHA" || true)
+          if [ -n "$released" ]; then
+            echo "::error::This commit is already released as ${released##*/}"
             exit 1
           fi
+      - name: Raise the latest released version
+        id: next
+        env:
+          # Pull requests have no input, and never publish the version they get.
+          BUMP: ${{ inputs.bump || 'patch' }}
+        run: |
+          tags=$(git ls-remote --tags origin 'v*')
+          latest=$(sed -nE 's|.*refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)$|\1|p' <<< "$tags" | sort -V | tail -n 1)
+          IFS=. read -r major minor patch <<< "${latest:-0.0.0}"
+          case "$BUMP" in
+            major) version="$((major + 1)).0.0" ;;
+            minor) version="$major.$((minor + 1)).0" ;;
+            patch) version="$major.$minor.$((patch + 1))" ;;
+            *) echo "::error::Unknown bump: $BUMP"; exit 1 ;;
+          esac
+          echo "$latest -> $version" >> "$GITHUB_STEP_SUMMARY"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build (${{ matrix.rid }})
@@ -69,6 +82,7 @@ jobs:
     env:
       ARCHIVE: ${{ matrix.archive }}
       RID: ${{ matrix.rid }}
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,7 +92,7 @@ jobs:
           global-json-file: global.json
       - name: Publish
         run: |
-          dotnet publish src/Csq -r "$RID" -p:PublishSingleFile=true -o dist/csq
+          dotnet publish src/Csq -r "$RID" -p:PublishSingleFile=true -p:Version="$VERSION" -o dist/csq
           cp LICENSE dist/csq/
       - name: Pack and unpack (Windows)
         if: runner.os == 'Windows'
@@ -98,6 +112,7 @@ jobs:
           cd "$RUNNER_TEMP/solution"
           git init -q
           csq="$RUNNER_TEMP/unpacked/csq/csq"
+          [ "$("$csq" --version | tr -d '\r')" = "$VERSION" ]
           "$csq" refs Square.Describe | tee "$RUNNER_TEMP/answer.txt"
           "$csq" stop --all
           grep -q '^Square.Describe()  2 uses' "$RUNNER_TEMP/answer.txt"
