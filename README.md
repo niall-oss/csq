@@ -88,10 +88,10 @@ dotnet test
 
 The tests copy the solution in `tests/Csq.Tests/Fixture` to a temporary folder and query it there.
 
-To release, raise `Version` in `Directory.Build.props` in a pull request and merge it once CI passes. Then run the Release workflow from the Actions tab, or with:
+To release, run the Release workflow from the Actions tab and choose whether to raise the `patch`, `minor` or `major` part of the latest released version, or use:
 
 ```text
-gh workflow run release.yml --ref main
+gh workflow run release.yml --ref main -f bump=minor
 ```
 
 It builds both archives, runs a query with each, and creates the tag and the release only if both work. It doesn't run the tests: CI runs those on pull requests only.
