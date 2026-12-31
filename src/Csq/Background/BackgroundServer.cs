@@ -7,19 +7,33 @@ using Csq.Query;
 namespace Csq.Background;
 
 /// <summary>The background process: keeps one solution loaded and answers queries about it.</summary>
-internal sealed class BackgroundServer(string solutionPath, BackgroundSettings settings)
+internal sealed class BackgroundServer
 {
     private static readonly TimeSpan RegisterTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan TrimAfter = TimeSpan.FromSeconds(30);
 
-    private readonly string pipeName = ProcessRegistry.PipeNameFor(solutionPath);
-    private readonly SolutionHost host = new(solutionPath);
-    private readonly RefsQuery refs = new();
+    private readonly string solutionPath;
+    private readonly BackgroundSettings settings;
+    private readonly string pipeName;
+    private readonly SolutionHost host;
+    private readonly RefsQuery refs;
+    private readonly ImplsQuery impls;
     private readonly CancellationTokenSource stopping = new();
     private readonly Lock activity = new();
     private int activeQueries;
     private DateTime lastUsed = DateTime.UtcNow;
     private bool trimmed = true;
+
+    private BackgroundServer(string solutionPath, BackgroundSettings settings)
+    {
+        this.solutionPath = solutionPath;
+        this.settings = settings;
+        pipeName = ProcessRegistry.PipeNameFor(solutionPath);
+        host = new SolutionHost(solutionPath);
+        var warnings = new IncompleteAnswerWarnings();
+        refs = new RefsQuery(warnings);
+        impls = new ImplsQuery(warnings);
+    }
 
     public static async Task<int> RunAsync(string solutionPath)
     {
@@ -112,7 +126,7 @@ internal sealed class BackgroundServer(string solutionPath, BackgroundSettings s
                 return;
             var response = request.Command switch
             {
-                Command.Refs or Command.Show or Command.Outline => await QueryAsync(pipe, request),
+                Command.Refs or Command.Show or Command.Outline or Command.Impls => await QueryAsync(pipe, request),
                 Command.Status => new Response(ResponseKind.Status, Status: DescribeStatus()),
                 Command.Stop => new Response(ResponseKind.Result),
                 Command.Retire => new Response(TryBeginStopping(onlyIfUnused: true) ? ResponseKind.Result : ResponseKind.Status),
@@ -150,6 +164,7 @@ internal sealed class BackgroundServer(string solutionPath, BackgroundSettings s
             {
                 { Command: Command.Show, Source: { } show } => await ShowQuery.RunAsync(current, show, stopping.Token),
                 { Command: Command.Outline, Source: { } outline } => await OutlineQuery.RunAsync(current, outline, stopping.Token),
+                { Command: Command.Impls, Impls: { } options } => new Answer(await impls.RunAsync(current, options, stopping.Token)),
                 _ => new Answer(await refs.RunAsync(current, request.Refs!, stopping.Token)),
             };
             return new Response(ResponseKind.Result, answer.Text, answer.ExitCode);

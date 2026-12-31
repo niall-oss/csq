@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis;
 
 namespace Csq.Query;
 
-/// <summary>Finds projects that don't compile, since the compiler can't resolve every use in them.</summary>
+/// <summary>Finds projects that don't compile, since the compiler can't resolve every name in them.</summary>
 internal sealed class CompileErrorChecker
 {
     private readonly ConcurrentDictionary<ProjectId, (string Version, ProjectErrors? Errors)> cache = new();
@@ -27,7 +27,7 @@ internal sealed class CompileErrorChecker
         var place = span.IsValid ? $"{Loading.Paths.ForDisplay(span.Path, solutionDirectory)}:{span.StartLinePosition.Line + 1} " : "";
         var projects = string.Join(", ", byProject.Take(5).Select(p => $"{p.ProjectName} ({p.Count})"));
         var rest = byProject.Count > 5 ? $" +{byProject.Count - 5} projects" : "";
-        return $"warning: compile errors, so uses may be missing: {projects}{rest}; first: {place}{first.Id} {first.GetMessage()}";
+        return $"warning: compile errors, so results may be missing: {projects}{rest}; first: {place}{first.Id} {first.GetMessage()}";
     }
 
     private async Task<ProjectErrors?> CheckAsync(Project project, CancellationToken cancellation)

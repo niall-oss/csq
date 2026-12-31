@@ -70,12 +70,12 @@ internal static partial class SolutionLoader
         return reasons
             .OrderBy(r => r.Key, StringComparer.Ordinal)
             .Select(r => r.Key == ""
-                ? $"warning: a project failed to load, so uses may be missing: {r.Value}"
+                ? $"warning: a project failed to load, so results may be missing: {r.Value}"
                 : Describe(Paths.ForDisplay(r.Key, solutionDirectory), r.Value))
             .ToList();
 
         static string Describe(string project, string reason) =>
-            $"warning: {project} failed to load, so its uses may be missing: {reason}. To fix, run: dotnet build {project}";
+            $"warning: {project} failed to load, so its results may be missing: {reason}. To fix, run: dotnet build {project}";
     }
 
     private static string FirstLine(string message)
@@ -131,7 +131,7 @@ internal static partial class SolutionLoader
     {
         var source = solution.Projects.FirstOrDefault(p => p.AssemblyName == Path.GetFileNameWithoutExtension(path));
         var fix = source is null ? "dotnet build" : $"dotnet build {Paths.ForDisplay(source.FilePath!, repositoryRoot)}";
-        return $"warning: source generator {Path.GetFileName(path)} isn't built, so uses may be missing. To fix, run: {fix}";
+        return $"warning: source generator {Path.GetFileName(path)} isn't built, so results may be missing. To fix, run: {fix}";
     }
 
     private static async Task<bool> DeclaresGeneratorAsync(Project project, CancellationToken cancellation)

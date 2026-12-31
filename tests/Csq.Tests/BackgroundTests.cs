@@ -77,6 +77,7 @@ public sealed class BackgroundClientTests : BackgroundTestBase
         Assert.Equal(ExitCodes.SymbolNotResolved, (await RunAsync(solution, ["refs", "Nothing"])).ExitCode);
         Assert.StartsWith("Order.Submit()  Core/Order.cs:12\n", (await RunAsync(solution, ["show", "Order.Submit"])).Output);
         Assert.StartsWith("Core/Order.cs\n", (await RunAsync(solution, ["outline", "./Core/Order.cs"])).Output);
+        Assert.StartsWith("Shape.Describe()  2 implementations\n", (await RunAsync(solution, ["impls", "Shape.Describe"])).Output);
         Assert.Equal(ProcessIdIn(first), ProcessIdIn(Assert.Single(await RunningAsync())));
 
         Assert.Equal("stopped 1\n", (await RunAsync(solution, ["stop"])).Output);
@@ -135,5 +136,21 @@ public sealed class BackgroundLifetimeTests : BackgroundTestBase
         Directory.Delete(solution.Directory, recursive: true);
         Assert.False(Directory.Exists(solution.Directory));
         Directory.CreateDirectory(solution.Directory);
+    }
+
+    [Theory]
+    [InlineData(".")]
+    [InlineData("Shop.slnx")]
+    public async Task ProcessOfADeletedSolution_CanBeStopped(string path)
+    {
+        using var other = new TestSolution();
+        await RunAsync(solution, ["refs", "Order.Submit"]);
+        await RunAsync(other, ["refs", "Order.Submit"]);
+        Directory.Delete(solution.Directory, recursive: true);
+
+        Assert.Equal("stopped 1\n", (await RunAsync(other, ["stop", "--solution", solution.PathOf(path)])).Output);
+        Assert.Equal("stopped 0\n", (await RunAsync(other, ["stop", "--solution", other.PathOf("Core")])).Output);
+        Directory.CreateDirectory(solution.Directory);
+        Assert.Contains(other.SolutionPath, Assert.Single(await RunningAsync()), StringComparison.OrdinalIgnoreCase);
     }
 }

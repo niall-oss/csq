@@ -53,6 +53,10 @@ internal static class SymbolResolver
         if (matches.Count == 0 && query.Segments.Count > 1 && query.Segments[^2].Name == query.Last.Name)
             matches = await FindMembersOfTypeAsync(solution, query, IsConstructor, cancellation);
 
+        // `IFoo.Apply` also names each explicit implementation of it, but those have a longer name of their own.
+        if (matches.Any(m => EndsWith(SymbolNames.PathOf(m.Symbol), query.Segments)))
+            matches = matches.Where(m => EndsWith(SymbolNames.PathOf(m.Symbol), query.Segments)).ToList();
+
         if (query.Parameters is not null)
             matches = FilterByParameters(matches, query.Parameters);
         else if (query.Segments.Count == 1 && matches.Any(m => m.Symbol is INamedTypeSymbol))
